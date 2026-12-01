@@ -55,6 +55,29 @@ const counties = [
   "West Pokot",
 ];
 
+const deliveryMethods = [
+  {
+    value: "own_delivery",
+    title: "I’ll arrange my own delivery",
+    description: "Use Uber, Bolt, or arrange your own delivery.",
+  },
+  {
+    value: "pickup_mtaani",
+    title: "Pickup Mtaani",
+    description: "Collect your order from an agent near you.",
+  },
+  {
+    value: "matatu_courier",
+    title: "Matatu / Courier Services",
+    description: "Countrywide delivery through matatu or courier services.",
+  },
+  {
+    value: "rider_nairobi_cbd",
+    title: "Rider – Nairobi CBD",
+    description: "Rider delivery within Nairobi CBD.",
+  },
+];
+
 export default function Checkout() {
   const {
     cartItems,
@@ -72,6 +95,7 @@ export default function Checkout() {
     county: "",
     town: "",
     address: "",
+    delivery_method: "",
     payment_method: "mpesa",
   });
 
@@ -87,9 +111,6 @@ export default function Checkout() {
   const [marketingNotice, setMarketingNotice] = useState("");
 
   const [loading, setLoading] = useState(false);
-
-  const [deliveryFee, setDeliveryFee] = useState(null);
-  const [deliveryLoading, setDeliveryLoading] = useState(false);
 
   const [order, setOrder] = useState(null);
 
@@ -135,43 +156,6 @@ export default function Checkout() {
     return null;
   };
 
-  // -----------------------------------------
-  // Get delivery fee
-  // -----------------------------------------
-
-  useEffect(() => {
-    if (!form.county) {
-      setDeliveryFee(null);
-      return;
-    }
-
-    const fetchDeliveryFee = async () => {
-      try {
-        setDeliveryLoading(true);
-
-        const response = await api.get(
-          `orders/delivery-fee/?county=${encodeURIComponent(
-            form.county
-          )}`
-        );
-
-        setDeliveryFee(
-          Number(response.data.delivery_fee)
-        );
-      } catch (error) {
-        console.error(
-          "Delivery fee error:",
-          error
-        );
-
-        setDeliveryFee(null);
-      } finally {
-        setDeliveryLoading(false);
-      }
-    };
-
-    fetchDeliveryFee();
-  }, [form.county]);
 
   // -----------------------------------------
   // Handle input changes
@@ -275,6 +259,13 @@ export default function Checkout() {
 
         return "";
 
+      case "delivery_method":
+        if (!value) {
+          return "Please select a delivery method.";
+        }
+
+        return "";
+
       case "payment_method":
         if (!value) {
           return "Please select a payment method.";
@@ -321,6 +312,7 @@ export default function Checkout() {
       "county",
       "town",
       "address",
+      "delivery_method",
       "payment_method",
     ];
 
@@ -548,6 +540,7 @@ export default function Checkout() {
         },
 
         delivery: {
+          delivery_method: form.delivery_method,
           county:
             form.county.trim(),
 
@@ -922,11 +915,6 @@ export default function Checkout() {
   // Checkout
   // -----------------------------------------
 
-  const estimatedTotal =
-    deliveryFee !== null
-      ? totalPrice + deliveryFee
-      : totalPrice;
-
   return (
     <section className="mx-auto max-w-7xl px-6 py-10">
 
@@ -1126,6 +1114,53 @@ export default function Checkout() {
               <h2 className="text-xl font-bold text-gray-900">
                 Delivery Information
               </h2>
+
+              <div className="mt-6">
+                <p className="mb-3 text-sm font-semibold text-gray-700">
+                  Choose your delivery method
+                </p>
+
+                <div className="space-y-3">
+                  {deliveryMethods.map((method) => (
+                    <label
+                      key={method.value}
+                      className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition ${
+                        form.delivery_method === method.value
+                          ? "border-blue-600 bg-blue-50"
+                          : errors.delivery_method
+                          ? "border-red-300 hover:border-red-400"
+                          : "border-gray-200 hover:border-gray-300"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        id={`delivery-${method.value}`}
+                        name="delivery_method"
+                        value={method.value}
+                        checked={form.delivery_method === method.value}
+                        onChange={handleChange}
+                        className="mt-1 h-4 w-4 border-gray-300 text-blue-600 focus:ring-blue-500"
+                      />
+
+                      <span>
+                        <span className="block font-semibold text-gray-900">
+                          {method.title}
+                        </span>
+                        <span className="mt-1 block text-sm text-gray-500">
+                          {method.description}
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+
+                <FieldError name="delivery_method" />
+
+                <p className="mt-3 rounded-lg bg-blue-50 p-3 text-sm leading-6 text-blue-800">
+                  Delivery fees are not charged at checkout. Anova Technologies
+                  will confirm the delivery cost with you separately.
+                </p>
+              </div>
 
               <div className="mt-6 grid gap-5 sm:grid-cols-2">
 
@@ -1449,15 +1484,11 @@ export default function Checkout() {
                 </span>
               </div>
 
-              <div className="flex justify-between text-gray-600">
+              <div className="flex justify-between gap-4 text-gray-600">
                 <span>Delivery</span>
 
-                <span className="font-medium text-gray-900">
-                  {deliveryLoading
-                    ? "Calculating..."
-                    : deliveryFee !== null
-                    ? `KSh ${deliveryFee.toLocaleString()}`
-                    : "—"}
+                <span className="text-right font-medium text-gray-900">
+                  To be confirmed by Anova
                 </span>
               </div>
 
@@ -1473,17 +1504,14 @@ export default function Checkout() {
 
               <span className="text-2xl font-bold text-gray-900">
                 KSh{" "}
-                {estimatedTotal.toLocaleString()}
+                {totalPrice.toLocaleString()}
               </span>
 
             </div>
 
             <button
               type="submit"
-              disabled={
-                loading ||
-                deliveryLoading
-              }
+              disabled={loading}
               className="mt-6 w-full rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading

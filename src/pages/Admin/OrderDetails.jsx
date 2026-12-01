@@ -60,6 +60,8 @@ export default function OrderDetails() {
 
     const [updatingStatus, setUpdatingStatus] = useState(false);
     const [updatingPayment, setUpdatingPayment] = useState(false);
+    const [deliveryFeeInput, setDeliveryFeeInput] = useState("0");
+    const [savingDeliveryFee, setSavingDeliveryFee] = useState(false);
 
     useEffect(() => {
         fetchOrder();
@@ -73,6 +75,7 @@ export default function OrderDetails() {
             const response = await api.get(`orders/admin/${id}/`);
 
             setOrder(response.data);
+            setDeliveryFeeInput(String(response.data.delivery_fee ?? 0));
         } catch (err) {
             console.error("Order details error:", err);
 
@@ -130,6 +133,43 @@ export default function OrderDetails() {
             );
         } finally {
             setUpdatingPayment(false);
+        }
+    };
+
+    const updateDeliveryFee = async () => {
+        const fee = Number(deliveryFeeInput);
+
+        if (!Number.isFinite(fee) || fee < 0) {
+            alert("Please enter a valid delivery fee.");
+            return;
+        }
+
+        try {
+            setSavingDeliveryFee(true);
+
+            const updatedTotal = Number(order.subtotal || 0) + fee;
+
+            const response = await api.patch(
+                `orders/admin/${id}/`,
+                {
+                    delivery_fee: fee.toFixed(2),
+                    delivery_fee_confirmed: true,
+                    total: updatedTotal.toFixed(2),
+                }
+            );
+
+            setOrder(response.data);
+            setDeliveryFeeInput(String(response.data.delivery_fee ?? fee));
+            alert("Delivery fee confirmed successfully.");
+        } catch (err) {
+            console.error("Delivery fee update error:", err);
+
+            alert(
+                err.response?.data?.detail ||
+                "Unable to confirm delivery fee."
+            );
+        } finally {
+            setSavingDeliveryFee(false);
         }
     };
 
@@ -336,6 +376,15 @@ export default function OrderDetails() {
 
                         <div>
                             <p className="text-xs font-medium uppercase text-gray-500">
+                                Delivery Method
+                            </p>
+                            <p className="mt-1 font-medium text-gray-900">
+                                {order.delivery_method_display || order.delivery_method || "—"}
+                            </p>
+                        </div>
+
+                        <div>
+                            <p className="text-xs font-medium uppercase text-gray-500">
                                 County
                             </p>
                             <p className="mt-1 text-gray-700">
@@ -361,6 +410,94 @@ export default function OrderDetails() {
                             </p>
                         </div>
 
+                    </div>
+                </div>
+            </div>
+
+            {/* Delivery Fee Confirmation */}
+            <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                        <h2 className="text-lg font-semibold text-gray-900">
+                            Delivery Fee Confirmation
+                        </h2>
+                        <p className="mt-1 text-sm text-gray-500">
+                            Confirm the delivery cost with the customer before saving.
+                        </p>
+                    </div>
+
+                    <span
+                        className={`w-fit rounded-full px-3 py-1 text-xs font-semibold ${
+                            order.delivery_fee_confirmed
+                                ? "bg-green-100 text-green-700"
+                                : "bg-yellow-100 text-yellow-700"
+                        }`}
+                    >
+                        {order.delivery_fee_confirmed
+                            ? "Fee Confirmed"
+                            : "Awaiting Confirmation"}
+                    </span>
+                </div>
+
+                <div className="mt-5 grid gap-4 sm:grid-cols-2 sm:items-end">
+                    <div>
+                        <label
+                            htmlFor="delivery-fee"
+                            className="mb-2 block text-sm font-medium text-gray-700"
+                        >
+                            Agreed Delivery Fee (KSh)
+                        </label>
+                        <input
+                            id="delivery-fee"
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={deliveryFeeInput}
+                            onChange={(e) => setDeliveryFeeInput(e.target.value)}
+                            disabled={savingDeliveryFee}
+                            className="w-full rounded-lg border border-gray-300 px-4 py-3 text-sm outline-none focus:border-gray-900 focus:ring-1 focus:ring-gray-900 disabled:bg-gray-100"
+                            placeholder="Enter delivery fee"
+                        />
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={updateDeliveryFee}
+                        disabled={savingDeliveryFee}
+                        className="rounded-lg bg-gray-900 px-5 py-3 text-sm font-semibold text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                        {savingDeliveryFee
+                            ? "Saving..."
+                            : order.delivery_fee_confirmed
+                                ? "Update Confirmed Fee"
+                                : "Save & Confirm Fee"}
+                    </button>
+                </div>
+
+                <div className="mt-4 rounded-lg bg-gray-50 p-4">
+                    <div className="flex justify-between text-sm">
+                        <span className="text-gray-500">Products Subtotal</span>
+                        <span className="font-medium text-gray-900">
+                            {formatCurrency(order.subtotal)}
+                        </span>
+                    </div>
+
+                    <div className="mt-2 flex justify-between text-sm">
+                        <span className="text-gray-500">Agreed Delivery Fee</span>
+                        <span className="font-medium text-gray-900">
+                            {formatCurrency(deliveryFeeInput)}
+                        </span>
+                    </div>
+
+                    <div className="mt-3 flex justify-between border-t border-gray-200 pt-3">
+                        <span className="font-semibold text-gray-900">
+                            Updated Order Total
+                        </span>
+                        <span className="text-lg font-bold text-gray-900">
+                            {formatCurrency(
+                                Number(order.subtotal || 0) + Number(deliveryFeeInput || 0)
+                            )}
+                        </span>
                     </div>
                 </div>
             </div>
