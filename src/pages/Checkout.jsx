@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
@@ -79,6 +79,7 @@ const deliveryMethods = [
 ];
 
 export default function Checkout() {
+  const navigate = useNavigate();
   const {
     cartItems,
     totalItems,
@@ -96,7 +97,6 @@ export default function Checkout() {
     town: "",
     address: "",
     delivery_method: "",
-    payment_method: "mpesa",
   });
 
   const [errors, setErrors] = useState({});
@@ -112,10 +112,6 @@ export default function Checkout() {
 
   const [loading, setLoading] = useState(false);
 
-  const [order, setOrder] = useState(null);
-
-  const [paymentStatus, setPaymentStatus] = useState(null);
-  const [paymentMessage, setPaymentMessage] = useState("");
 
   useEffect(() => {
     if (authLoading || !isAuthenticated || !user) return;
@@ -266,13 +262,6 @@ export default function Checkout() {
 
         return "";
 
-      case "payment_method":
-        if (!value) {
-          return "Please select a payment method.";
-        }
-
-        return "";
-
       default:
         return "";
     }
@@ -313,7 +302,6 @@ export default function Checkout() {
       "town",
       "address",
       "delivery_method",
-      "payment_method",
     ];
 
     fields.forEach((field) => {
@@ -330,88 +318,6 @@ export default function Checkout() {
     setErrors(newErrors);
 
     return newErrors;
-  };
-
-  // -----------------------------------------
-  // Poll payment status
-  // -----------------------------------------
-
-  const waitForPayment = async (
-    checkoutRequestId
-  ) => {
-    const maxAttempts = 20;
-    const interval = 3000;
-
-    setPaymentStatus("pending");
-
-    setPaymentMessage(
-      "Check your phone and enter your M-Pesa PIN to complete the payment."
-    );
-
-    for (
-      let attempt = 0;
-      attempt < maxAttempts;
-      attempt++
-    ) {
-      try {
-        const response = await api.get(
-          `payments/mpesa/status/${checkoutRequestId}/`
-        );
-
-        const status =
-          response.data.payment_status;
-
-        // -------------------------------------
-        // Payment successful
-        // -------------------------------------
-
-        if (status === "paid") {
-          setPaymentStatus("paid");
-
-          setPaymentMessage(
-            "Payment received successfully."
-          );
-
-          clearCart();
-
-          return;
-        }
-
-        // -------------------------------------
-        // Payment failed
-        // -------------------------------------
-
-        if (status === "failed") {
-          setPaymentStatus("failed");
-
-          setPaymentMessage(
-            response.data.result_description ||
-              "The M-Pesa payment was not completed."
-          );
-
-          return;
-        }
-      } catch (error) {
-        console.error(
-          "Payment status error:",
-          error
-        );
-      }
-
-      await new Promise((resolve) =>
-        setTimeout(resolve, interval)
-      );
-    }
-
-    // -----------------------------------------
-    // Timeout
-    // -----------------------------------------
-
-    setPaymentStatus("timeout");
-
-    setPaymentMessage(
-      "We could not confirm your payment yet. Please check your M-Pesa messages before trying again."
-    );
   };
 
   // -----------------------------------------
@@ -551,9 +457,6 @@ export default function Checkout() {
             form.address.trim(),
         },
 
-        payment_method:
-          form.payment_method,
-
         items: cartItems.map((item) => ({
           product_id: item.id,
           quantity: item.quantity,
@@ -581,47 +484,15 @@ export default function Checkout() {
         }
       }
 
-      // ---------------------------------------
-      // M-PESA
-      // ---------------------------------------
+      // Create the order first. Payment is handled on the next page.
+      const createdOrder = response.data.order || response.data;
 
-      if (
-        form.payment_method === "mpesa"
-      ) {
-        const createdOrder =
-          response.data.order;
-
-        const checkoutRequestId =
-          response.data.payment
-            ?.checkout_request_id;
-
-        setOrder(createdOrder);
-
-        if (!checkoutRequestId) {
-          setPaymentStatus("failed");
-
-          setPaymentMessage(
-            "The M-Pesa request could not be initiated. Please try again."
-          );
-
-          return;
-        }
-
-        // Don't clear cart yet.
-        await waitForPayment(
-          checkoutRequestId
-        );
-
-        return;
+      if (!createdOrder?.id) {
+        throw new Error("The order was created but no order ID was returned.");
       }
 
-      // ---------------------------------------
-      // COD
-      // ---------------------------------------
-
-      setOrder(response.data);
-
       clearCart();
+      navigate(`/payment/${createdOrder.id}`);
     } catch (err) {
       console.error(
         "Checkout error:",
@@ -693,192 +564,6 @@ export default function Checkout() {
         : "border-gray-300 focus:border-blue-600 focus:ring-blue-100"
     }`;
   };
-
-  // -----------------------------------------
-  // Payment waiting / result screen
-  // -----------------------------------------
-
-  if (
-    order &&
-    order.payment_method === "mpesa"
-  ) {
-    const isPaid =
-      paymentStatus === "paid";
-
-    const isFailed =
-      paymentStatus === "failed";
-
-    const isTimeout =
-      paymentStatus === "timeout";
-
-    return (
-      <section className="mx-auto max-w-3xl px-6 py-20">
-        <div className="rounded-2xl border border-gray-200 bg-white p-8 text-center shadow-sm sm:p-12">
-
-          {/* Pending */}
-          {!isPaid &&
-            !isFailed &&
-            !isTimeout && (
-              <>
-                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-blue-100 text-3xl">
-                  📱
-                </div>
-
-                <h1 className="mt-6 text-3xl font-bold text-gray-900">
-                  Check your phone
-                </h1>
-
-                <p className="mt-3 text-gray-600">
-                  We've sent an M-Pesa payment request to:
-                </p>
-
-                <p className="mt-2 font-bold text-gray-900">
-                  {form.phone}
-                </p>
-
-                <div className="mx-auto mt-6 max-w-md rounded-xl bg-blue-50 p-5">
-                  <p className="font-semibold text-blue-900">
-                    Enter your M-Pesa PIN
-                  </p>
-
-                  <p className="mt-2 text-sm leading-6 text-blue-700">
-                    {paymentMessage}
-                  </p>
-                </div>
-
-                <div className="mt-6 flex items-center justify-center gap-2 text-sm text-gray-500">
-                  <span className="h-2 w-2 animate-pulse rounded-full bg-blue-600" />
-                  Waiting for payment confirmation...
-                </div>
-              </>
-            )}
-
-          {/* Paid */}
-          {isPaid && (
-            <>
-              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-green-100 text-3xl font-bold text-green-600">
-                ✓
-              </div>
-
-              <h1 className="mt-6 text-3xl font-bold text-gray-900">
-                Payment successful
-              </h1>
-
-              <p className="mt-3 text-gray-600">
-                Thank you for shopping with
-                Anova Technologies.
-              </p>
-
-              <div className="mx-auto mt-8 max-w-md rounded-xl bg-gray-50 p-5 text-left">
-
-                <div className="flex justify-between gap-4">
-                  <span className="text-gray-500">
-                    Order number
-                  </span>
-
-                  <span className="font-bold text-gray-900">
-                    {order.order_number}
-                  </span>
-                </div>
-
-                <div className="mt-3 flex justify-between gap-4">
-                  <span className="text-gray-500">
-                    Total
-                  </span>
-
-                  <span className="font-bold text-gray-900">
-                    KSh{" "}
-                    {Number(
-                      order.total
-                    ).toLocaleString()}
-                  </span>
-                </div>
-
-                <div className="mt-3 flex justify-between gap-4">
-                  <span className="text-gray-500">
-                    Payment
-                  </span>
-
-                  <span className="font-semibold text-green-600">
-                    Paid
-                  </span>
-                </div>
-              </div>
-
-              <p className="mt-6 text-sm text-gray-500">
-                Your order has been confirmed successfully.
-              </p>
-            </>
-          )}
-
-          {/* Failed */}
-          {isFailed && (
-            <>
-              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-red-100 text-3xl text-red-600">
-                ✕
-              </div>
-
-              <h1 className="mt-6 text-3xl font-bold text-gray-900">
-                Payment failed
-              </h1>
-
-              <p className="mt-3 text-gray-600">
-                {paymentMessage}
-              </p>
-
-              <p className="mt-4 text-sm text-gray-500">
-                Your cart has been kept so you can try again.
-              </p>
-
-              <Link
-                to="/cart"
-                className="mt-8 inline-block rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white hover:bg-blue-700"
-              >
-                Return to Cart
-              </Link>
-            </>
-          )}
-
-          {/* Timeout */}
-          {isTimeout && (
-            <>
-              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-yellow-100 text-3xl">
-                ⏳
-              </div>
-
-              <h1 className="mt-6 text-3xl font-bold text-gray-900">
-                Payment confirmation pending
-              </h1>
-
-              <p className="mt-3 text-gray-600">
-                {paymentMessage}
-              </p>
-
-              <div className="mt-6 rounded-xl bg-yellow-50 p-5 text-left">
-                <p className="font-semibold text-yellow-900">
-                  Important
-                </p>
-
-                <p className="mt-2 text-sm leading-6 text-yellow-800">
-                  If you already entered your M-Pesa PIN,
-                  don't make another payment immediately.
-                  Check your M-Pesa messages first.
-                </p>
-              </div>
-
-              <Link
-                to="/"
-                className="mt-8 inline-block rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white hover:bg-blue-700"
-              >
-                Back to Home
-              </Link>
-            </>
-          )}
-
-        </div>
-      </section>
-    );
-  }
 
   // -----------------------------------------
   // Empty cart
@@ -1265,114 +950,6 @@ export default function Checkout() {
 
             </div>
 
-            {/* Payment */}
-            <div className="rounded-2xl border border-gray-200 bg-white p-6">
-
-              <h2 className="text-xl font-bold text-gray-900">
-                Payment Method
-              </h2>
-
-              <div className="mt-6 space-y-3">
-
-                {/* M-Pesa */}
-                <label
-                  className={`flex cursor-pointer items-center gap-4 rounded-xl border p-4 transition ${
-                    form.payment_method ===
-                    "mpesa"
-                      ? "border-blue-600 bg-blue-50"
-                      : "border-gray-200 hover:border-gray-300"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="payment_method"
-                    value="mpesa"
-                    checked={
-                      form.payment_method ===
-                      "mpesa"
-                    }
-                    onChange={handleChange}
-                  />
-
-                  <div>
-                    <p className="font-semibold text-gray-900">
-                      M-Pesa
-                    </p>
-
-                    <p className="text-sm text-gray-500">
-                      Pay securely using M-Pesa.
-                    </p>
-                  </div>
-                </label>
-
-                {/* Card */}
-                <label
-                  className={`flex cursor-pointer items-center gap-4 rounded-xl border p-4 transition ${
-                    form.payment_method ===
-                    "card"
-                      ? "border-blue-600 bg-blue-50"
-                      : "border-gray-200 hover:border-gray-300"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="payment_method"
-                    value="card"
-                    checked={
-                      form.payment_method ===
-                      "card"
-                    }
-                    onChange={handleChange}
-                  />
-
-                  <div>
-                    <p className="font-semibold text-gray-900">
-                      Card
-                    </p>
-
-                    <p className="text-sm text-gray-500">
-                      Card payment will be available soon.
-                    </p>
-                  </div>
-                </label>
-
-                {/* COD */}
-                <label
-                  className={`flex cursor-pointer items-center gap-4 rounded-xl border p-4 transition ${
-                    form.payment_method ===
-                    "cod"
-                      ? "border-blue-600 bg-blue-50"
-                      : "border-gray-200 hover:border-gray-300"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="payment_method"
-                    value="cod"
-                    checked={
-                      form.payment_method ===
-                      "cod"
-                    }
-                    onChange={handleChange}
-                  />
-
-                  <div>
-                    <p className="font-semibold text-gray-900">
-                      Cash on Delivery
-                    </p>
-
-                    <p className="text-sm text-gray-500">
-                      Pay when your order is delivered.
-                    </p>
-                  </div>
-                </label>
-
-              </div>
-
-              <FieldError name="payment_method" />
-
-            </div>
-
             {/* Server Error */}
             {serverError && (
               <div
@@ -1514,19 +1091,11 @@ export default function Checkout() {
               disabled={loading}
               className="mt-6 w-full rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {loading
-                ? form.payment_method ===
-                  "mpesa"
-                  ? "Sending M-Pesa Request..."
-                  : "Processing Order..."
-                : form.payment_method ===
-                  "mpesa"
-                ? "Place Order & Pay"
-                : "Place Order"}
+{loading ? "Placing Order..." : "Place Order & Continue"}
             </button>
 
             <p className="mt-4 text-center text-xs leading-5 text-gray-500">
-              Your payment information is securely handled.
+              You'll continue to secure payment on the next page.
             </p>
 
           </aside>
