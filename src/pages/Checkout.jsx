@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 
 import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
@@ -79,7 +79,6 @@ const deliveryMethods = [
 ];
 
 export default function Checkout() {
-  const navigate = useNavigate();
   const {
     cartItems,
     totalItems,
@@ -463,19 +462,78 @@ export default function Checkout() {
         })),
       };
 
-      const response = await api.post(
-        "orders/create/",
-        payload
-      );
+      // Reuse an order if it was created earlier but Paystack initialization failed.
+      const pendingPaymentKey = "anova_pending_paystack_order";
+      let createdOrder = null;
+      let orderWasJustCreated = false;
 
-      if (marketingConsent) {
+      const savedPendingOrder = sessionStorage.getItem(pendingPaymentKey);
+
+      if (savedPendingOrder) {
+        try {
+          const pendingOrder = JSON.parse(savedPendingOrder);
+
+          if (
+            pendingOrder?.orderId &&
+            pendingOrder?.email?.toLowerCase() === form.email.trim().toLowerCase()
+          ) {
+            if (pendingOrder.paymentToken) {
+              createdOrder = {
+                id: pendingOrder.orderId,
+                order_number: pendingOrder.orderNumber,
+                payment_token: pendingOrder.paymentToken,
+              };
+            } else {
+              // Older pending-order records did not contain a payment token.
+              sessionStorage.removeItem(pendingPaymentKey);
+            }
+          } else {
+            sessionStorage.removeItem(pendingPaymentKey);
+          }
+        } catch {
+          sessionStorage.removeItem(pendingPaymentKey);
+        }
+      }
+
+      if (!createdOrder) {
+        const response = await api.post(
+          "orders/create/",
+          payload
+        );
+
+        createdOrder = response.data.order || response.data;
+        createdOrder.payment_token = response.data.payment_token;
+        orderWasJustCreated = true;
+
+        if (!createdOrder?.id || !createdOrder?.payment_token) {
+          throw new Error(
+            "The order was created but no order ID was returned."
+          );
+        }
+
+        // Preserve the order ID so a failed payment initialization can be retried
+        // without creating a duplicate order.
+        sessionStorage.setItem(
+          pendingPaymentKey,
+          JSON.stringify({
+            orderId: createdOrder.id,
+            orderNumber: createdOrder.order_number || "",
+            email: form.email.trim(),
+            paymentToken: createdOrder.payment_token,
+          })
+        );
+      }
+
+      if (marketingConsent && orderWasJustCreated) {
         try {
           await api.post("customers/marketing/subscribe/", {
             full_name: form.full_name.trim(),
             email: form.email.trim(),
             phone: normalizedPhone,
           });
-          setMarketingNotice("You are subscribed to Anova Technologies offers.");
+          setMarketingNotice(
+            "You are subscribed to Anova Technologies offers."
+          );
         } catch (subscriptionError) {
           console.error("Marketing subscription error:", subscriptionError);
           setMarketingNotice(
@@ -484,15 +542,30 @@ export default function Checkout() {
         }
       }
 
-      // Create the order first. Payment is handled on the next page.
-      const createdOrder = response.data.order || response.data;
+      // Initialize the Paystack transaction using the saved order.
+      const paymentResponse = await api.post(
+        "payments/paystack/initialize/",
+        {
+          order_id: createdOrder.id,
+          payment_token: createdOrder.payment_token,
+        }
+      );
 
-      if (!createdOrder?.id) {
-        throw new Error("The order was created but no order ID was returned.");
+      const authorizationUrl =
+        paymentResponse.data?.authorization_url;
+
+      if (!authorizationUrl) {
+        throw new Error(
+          "Your order was saved, but Paystack did not return a payment link. Please try again."
+        );
       }
 
+      sessionStorage.removeItem(pendingPaymentKey);
       clearCart();
-      navigate(`/payment/${createdOrder.id}`);
+
+      // Redirect the customer to Paystack's secure hosted checkout.
+      window.location.assign(authorizationUrl);
+      return;
     } catch (err) {
       console.error(
         "Checkout error:",
@@ -510,8 +583,14 @@ export default function Checkout() {
         (typeof responseData === "string" ? responseData : null) ||
         "Unable to place your order. Please try again.";
 
+      const pendingPayment = sessionStorage.getItem(
+        "anova_pending_paystack_order"
+      );
+
       setServerError(
-        backendError
+        pendingPayment
+          ? `Your order has been saved, but payment could not be started. ${backendError} Please try again; we'll reuse your saved order.`
+          : backendError
       );
 
       setTimeout(() => {
@@ -1091,11 +1170,11 @@ export default function Checkout() {
               disabled={loading}
               className="mt-6 w-full rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
-{loading ? "Placing Order..." : "Place Order & Continue"}
+{loading ? "Preparing Secure Payment..." : "Place Order & Pay"}
             </button>
 
             <p className="mt-4 text-center text-xs leading-5 text-gray-500">
-              You'll continue to secure payment on the next page.
+              You'll be redirected to Paystack to complete your payment securely.
             </p>
 
           </aside>

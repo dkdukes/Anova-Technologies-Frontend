@@ -35,6 +35,7 @@ import PrivacyPolicy from "./pages/PrivacyPolicy";
 import TermsAndConditions from "./pages/TermsAndConditions";
 import CookiesPolicy from "./pages/CookiesPolicy";
 import Wishlist from "./pages/Wishlist";
+import Payment from "./pages/Payment";
 
 import ProtectedRoute from "./components/ProtectedRoute";
 
@@ -94,6 +95,11 @@ function App() {
                             <Route
                                 path="/checkout"
                                 element={<Checkout />}
+                            />
+
+                            <Route
+                                path="/payment/:orderId"
+                                element={<Payment />}
                             />
 
                             <Route path="/delivery-information" element={<DeliveryInformation />} />
