@@ -98,7 +98,7 @@ function App() {
                             />
 
                             <Route
-                                path="/payment/:orderId"
+                                path="/payment/verify"
                                 element={<Payment />}
                             />
 
