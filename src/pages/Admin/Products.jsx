@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../../api";
 
@@ -20,43 +20,93 @@ function Products() {
   const [error, setError] = useState("");
 
   const [search, setSearch] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
   const [category, setCategory] = useState("");
   const [status, setStatus] = useState("");
 
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [totalCount, setTotalCount] = useState(0);
+  const [hasNext, setHasNext] = useState(false);
+  const [hasPrevious, setHasPrevious] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+
   const [deletingId, setDeletingId] = useState(null);
 
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const firstProduct = totalCount === 0 ? 0 : (page - 1) * pageSize + 1;
+  const lastProduct = Math.min(page * pageSize, totalCount);
+
   // =====================================================
-  // LOAD PRODUCTS
+  // DEBOUNCE SEARCH INPUT
   // =====================================================
 
-  const loadProducts = async () => {
-    try {
-      setLoading(true);
-      setError("");
+  useEffect(() => {
+    const timeout = setTimeout(() => {
+      setAppliedSearch(search.trim());
+      setPage(1);
+    }, 350);
 
-      const response = await api.get(
-        "admin/products/"
-      );
+    return () => clearTimeout(timeout);
+  }, [search]);
 
-      const data = response.data;
+  // =====================================================
+  // LOAD PRODUCTS (SERVER-SIDE FILTERING + PAGINATION)
+  // =====================================================
 
-      setProducts(
-        data.results || data
-      );
+  useEffect(() => {
+    let isMounted = true;
 
-    } catch (err) {
-      console.error(
-        "Products loading error:",
-        err
-      );
+    const loadProducts = async () => {
+      try {
+        setLoading(true);
+        setError("");
 
-      setError(
-        "Unable to load products."
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
+        const params = {
+          page,
+          page_size: pageSize,
+        };
+
+        if (appliedSearch) params.search = appliedSearch;
+        if (category) params.category = category;
+        if (status) params.status = status;
+
+        const response = await api.get("admin/products/", { params });
+        const data = response.data;
+
+        if (!isMounted) return;
+
+        // Django REST Framework PageNumberPagination response
+        if (data && Array.isArray(data.results)) {
+          setProducts(data.results);
+          setTotalCount(Number(data.count) || 0);
+          setHasNext(Boolean(data.next));
+          setHasPrevious(Boolean(data.previous));
+        } else {
+          // Fallback if pagination is disabled on this endpoint
+          const list = Array.isArray(data) ? data : [];
+          setProducts(list);
+          setTotalCount(list.length);
+          setHasNext(false);
+          setHasPrevious(false);
+        }
+
+      } catch (err) {
+        if (!isMounted) return;
+
+        console.error("Products loading error:", err);
+        setError("Unable to load products.");
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    };
+
+    loadProducts();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [page, pageSize, appliedSearch, category, status, refreshKey]);
 
   // =====================================================
   // LOAD CATEGORIES
@@ -83,51 +133,11 @@ function Products() {
   };
 
   useEffect(() => {
-    loadProducts();
     loadCategories();
   }, []);
 
-  // =====================================================
-  // FILTER PRODUCTS
-  // =====================================================
-
-  const filteredProducts = useMemo(() => {
-    return products.filter((product) => {
-
-      const searchText =
-        search.toLowerCase().trim();
-
-      const matchesSearch =
-        !searchText ||
-        product.name
-          ?.toLowerCase()
-          .includes(searchText) ||
-        product.sku
-          ?.toLowerCase()
-          .includes(searchText);
-
-      const matchesCategory =
-        !category ||
-        String(
-          product.category?.id
-        ) === String(category);
-
-      const matchesStatus =
-        !status ||
-        product.status === status;
-
-      return (
-        matchesSearch &&
-        matchesCategory &&
-        matchesStatus
-      );
-    });
-  }, [
-    products,
-    search,
-    category,
-    status,
-  ]);
+  // The API now returns only the requested page, already filtered on the server.
+  const filteredProducts = products;
 
   // =====================================================
   // DELETE PRODUCT
@@ -152,12 +162,15 @@ function Products() {
         `admin/products/${product.id}/`
       );
 
-      setProducts((previous) =>
-        previous.filter(
-          (item) =>
-            item.id !== product.id
-        )
-      );
+      setTotalCount((previous) => Math.max(0, previous - 1));
+
+      // Reload the current page so the next product fills the deleted row.
+      // If the last row on a later page was deleted, move back one page.
+      if (products.length === 1 && page > 1) {
+        setPage((previous) => previous - 1);
+      } else {
+        setRefreshKey((previous) => previous + 1);
+      }
 
     } catch (err) {
 
@@ -385,11 +398,11 @@ function Products() {
           <div className="rounded-xl border bg-white p-5 shadow-sm">
 
             <p className="text-sm text-gray-500">
-              Total Products
+              Products Found
             </p>
 
             <p className="mt-2 text-2xl font-bold text-gray-900">
-              {products.length}
+              {totalCount.toLocaleString()}
             </p>
 
           </div>
@@ -397,7 +410,7 @@ function Products() {
           <div className="rounded-xl border bg-white p-5 shadow-sm">
 
             <p className="text-sm text-gray-500">
-              Active
+              Active (this page)
             </p>
 
             <p className="mt-2 text-2xl font-bold text-green-600">
@@ -415,7 +428,7 @@ function Products() {
           <div className="rounded-xl border bg-white p-5 shadow-sm">
 
             <p className="text-sm text-gray-500">
-              Drafts
+              Drafts (this page)
             </p>
 
             <p className="mt-2 text-2xl font-bold text-yellow-600">
@@ -433,7 +446,7 @@ function Products() {
           <div className="rounded-xl border bg-white p-5 shadow-sm">
 
             <p className="text-sm text-gray-500">
-              Low Stock
+              Low Stock (this page)
             </p>
 
             <p className="mt-2 text-2xl font-bold text-orange-600">
@@ -580,10 +593,7 @@ function Products() {
               </h2>
 
               <p className="mt-1 text-xs text-gray-500">
-                {filteredProducts.length} product
-                {filteredProducts.length !== 1
-                  ? "s"
-                  : ""} found
+                {totalCount.toLocaleString()} products found
               </p>
 
             </div>
@@ -596,8 +606,10 @@ function Products() {
                 type="button"
                 onClick={() => {
                   setSearch("");
+                  setAppliedSearch("");
                   setCategory("");
                   setStatus("");
+                  setPage(1);
                 }}
                 className="text-sm font-medium text-gray-600 hover:text-gray-900"
               >
@@ -1006,6 +1018,60 @@ function Products() {
 
             )}
 
+          </div>
+
+          {/* PAGINATION */}
+          <div className="flex flex-col gap-4 border-t px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-5">
+              <p className="text-sm text-gray-500">
+                Showing {firstProduct.toLocaleString()}–{lastProduct.toLocaleString()} of {totalCount.toLocaleString()} products
+              </p>
+
+              <div className="flex items-center gap-2">
+                <label htmlFor="products-page-size" className="whitespace-nowrap text-sm text-gray-600">
+                  Rows per page
+                </label>
+                <select
+                  id="products-page-size"
+                  value={pageSize}
+                  onChange={(event) => {
+                    setPageSize(Number(event.target.value));
+                    setPage(1);
+                  }}
+                  className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-700 outline-none focus:border-gray-900"
+                >
+                  <option value={20}>20</option>
+                  <option value={50}>50</option>
+                  <option value={100}>100</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 sm:justify-end">
+              <p className="whitespace-nowrap text-sm text-gray-500">
+                Page {page} of {totalPages}
+              </p>
+
+              <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPage((current) => Math.max(1, current - 1))}
+                disabled={!hasPrevious || loading}
+                className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Previous
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setPage((current) => current + 1)}
+                disabled={!hasNext || loading}
+                className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Next
+              </button>
+              </div>
+            </div>
           </div>
 
         </div>
