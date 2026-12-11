@@ -36,6 +36,7 @@ import TermsAndConditions from "./pages/TermsAndConditions";
 import CookiesPolicy from "./pages/CookiesPolicy";
 import Wishlist from "./pages/Wishlist";
 import Payment from "./pages/Payment";
+import ReviewInvitation from "./pages/ReviewInvitation";
 
 import ProtectedRoute from "./components/ProtectedRoute";
 
@@ -68,6 +69,11 @@ function App() {
                         {/* =================================
                             PUBLIC STORE
                         ================================= */}
+
+                        <Route
+                            path="/review-invitation/:token"
+                            element={<ReviewInvitation />}
+                        />
 
                         <Route element={<MainLayout />}>
 
