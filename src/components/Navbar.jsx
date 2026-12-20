@@ -6,11 +6,11 @@ import { useAuth } from "../context/AuthContext";
 import { useWishlist } from "../context/WishlistContext";
 
 const categoryDefinitions = [
-  { name: "Laptops", slug: "laptops", label: "Shop All Laptops" },
-  { name: "Desktops", slug: "desktops", label: "Shop All Desktops" },
-  { name: "Phones", slug: "phones", label: "Shop All Phones" },
-  { name: "Printers", slug: "printers", label: "Shop All Printers" },
-  { name: "Accessories", slug: "accessories", label: "Shop All Accessories" },
+  { name: "Laptops", slug: "laptops" },
+  { name: "Desktops", slug: "desktops" },
+  { name: "Phones", slug: "phones" },
+  { name: "Printers", slug: "printers" },
+  { name: "Accessories", slug: "accessories" },
 ];
 
 const getResults = (data) => {
@@ -57,10 +57,6 @@ export default function Navbar() {
 
   const categoryMenus = useMemo(() => {
     return categoryDefinitions.reduce((menus, category) => {
-      const allItem = {
-        name: category.label,
-        path: `/shop?category=${category.slug}`,
-      };
       const brandItems = (brandsByCategory[category.slug] || [])
         .filter((brand) => brand?.name && (brand?.slug || brand?.id))
         .map((brand) => ({
@@ -68,7 +64,10 @@ export default function Navbar() {
           path: `/shop?category=${category.slug}&brand=${encodeURIComponent(brand.slug || brand.name.toLowerCase())}`,
         }));
 
-      menus[category.name] = [allItem, ...brandItems];
+      menus[category.name] = {
+        path: `/shop?category=${category.slug}`,
+        brands: brandItems,
+      };
       return menus;
     }, {});
   }, [brandsByCategory]);
@@ -192,57 +191,42 @@ export default function Navbar() {
             Shop
           </NavLink>
 
-          {Object.entries(categoryMenus).map(([category, items]) => (
+          {Object.entries(categoryMenus).map(([category, menu]) => (
             <div
               key={category}
-              className="relative"
+              className="relative flex items-center"
               onMouseEnter={() => setOpenDropdown(category)}
               onMouseLeave={() => setOpenDropdown(null)}
             >
-              <button
-                type="button"
-                onClick={() =>
-                  setOpenDropdown(
-                    openDropdown === category ? null : category
-                  )
-                }
-                className={`${navLinkClass({
-                  isActive: false,
-                })} flex items-center gap-1`}
-                aria-expanded={openDropdown === category}
+              <Link
+                to={menu.path}
+                onClick={() => { setOpenDropdown(null); setAccountOpen(false); }}
+                className={navLinkClass({ isActive: false })}
               >
                 {category}
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  strokeWidth="2"
-                  stroke="currentColor"
-                  className={`h-4 w-4 transition-transform ${
-                    openDropdown === category ? "rotate-180" : ""
-                  }`}
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="m6 9 6 6 6-6"
-                  />
+              </Link>
+              <button
+                type="button"
+                onClick={() => setOpenDropdown(openDropdown === category ? null : category)}
+                className="ml-1 rounded p-1 text-gray-600 transition hover:bg-blue-50 hover:text-blue-600"
+                aria-label={`Show ${category} brands`}
+                aria-expanded={openDropdown === category}
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" className={`h-4 w-4 transition-transform ${openDropdown === category ? "rotate-180" : ""}`}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="m6 9 6 6 6-6" />
                 </svg>
               </button>
 
               {openDropdown === category && (
                 <div className="absolute left-1/2 top-full z-50 w-56 -translate-x-1/2 pt-3">
                   <div className="overflow-hidden rounded-xl border border-gray-200 bg-white py-2 shadow-xl">
-                    {items.map((item) => (
-                      <Link
-                        key={item.name}
-                        to={item.path}
-                        onClick={() => { setOpenDropdown(null); setAccountOpen(false); }}
-                        className="block px-4 py-2.5 text-sm text-gray-700 transition hover:bg-blue-50 hover:text-blue-600"
-                      >
+                    {menu.brands.length ? menu.brands.map((item) => (
+                      <Link key={item.name} to={item.path} onClick={() => { setOpenDropdown(null); setAccountOpen(false); }} className="block px-4 py-2.5 text-sm text-gray-700 transition hover:bg-blue-50 hover:text-blue-600">
                         {item.name}
                       </Link>
-                    ))}
+                    )) : (
+                      <p className="px-4 py-3 text-sm text-gray-500">No brands available</p>
+                    )}
                   </div>
                 </div>
               )}
@@ -470,51 +454,38 @@ export default function Navbar() {
               </NavLink>
 
               {/* Mobile category menus */}
-              {Object.entries(categoryMenus).map(([category, items]) => (
+              {Object.entries(categoryMenus).map(([category, menu]) => (
                 <div key={category} className="border-b border-gray-100">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setOpenDropdown(
-                        openDropdown === category ? null : category
-                      )
-                    }
-                    className="flex w-full items-center justify-between py-3 text-left text-sm font-medium text-gray-700"
-                  >
-                    <span>{category}</span>
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      strokeWidth="2"
-                      stroke="currentColor"
-                      className={`h-4 w-4 transition-transform ${
-                        openDropdown === category ? "rotate-180" : ""
-                      }`}
+                  <div className="flex items-center justify-between py-2">
+                    <Link
+                      to={menu.path}
+                      onClick={() => { setOpenDropdown(null); setMobileMenu(false); }}
+                      className="py-1 text-sm font-medium text-gray-700 transition hover:text-blue-600"
                     >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="m6 9 6 6 6-6"
-                      />
-                    </svg>
-                  </button>
+                      {category}
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => setOpenDropdown(openDropdown === category ? null : category)}
+                      aria-label={`Show ${category} brands`}
+                      aria-expanded={openDropdown === category}
+                      className="rounded p-2 text-gray-600 transition hover:bg-blue-50 hover:text-blue-600"
+                    >
+                      <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" className={`h-4 w-4 transition-transform ${openDropdown === category ? "rotate-180" : ""}`}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="m6 9 6 6 6-6" />
+                      </svg>
+                    </button>
+                  </div>
 
                   {openDropdown === category && (
                     <div className="mb-2 rounded-lg bg-gray-50">
-                      {items.map((item) => (
-                        <Link
-                          key={item.name}
-                          to={item.path}
-                          onClick={() => {
-                            setOpenDropdown(null);
-                            setMobileMenu(false);
-                          }}
-                          className="block px-4 py-2.5 text-sm text-gray-600 hover:bg-blue-50 hover:text-blue-600"
-                        >
+                      {menu.brands.length ? menu.brands.map((item) => (
+                        <Link key={item.name} to={item.path} onClick={() => { setOpenDropdown(null); setMobileMenu(false); }} className="block px-4 py-2.5 text-sm text-gray-600 transition hover:bg-blue-50 hover:text-blue-600">
                           {item.name}
                         </Link>
-                      ))}
+                      )) : (
+                        <p className="px-4 py-3 text-sm text-gray-500">No brands available</p>
+                      )}
                     </div>
                   )}
                 </div>
