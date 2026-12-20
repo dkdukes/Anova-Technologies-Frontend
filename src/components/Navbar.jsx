@@ -90,9 +90,11 @@ export default function Navbar() {
           className="flex shrink-0 items-center gap-2.5"
           onClick={() => { setMobileMenu(false); setOpenDropdown(null); }}
         >
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-lg font-extrabold text-white shadow-sm shadow-blue-600/20">
-            A
-          </div>
+          <img
+            src="/anova-at-logo.png"
+            alt="Anova Technologies AT logo"
+            className="h-10 w-10 rounded-xl object-cover shadow-sm ring-1 ring-gray-200"
+          />
 
           <span className="hidden whitespace-nowrap text-lg font-extrabold tracking-tight text-gray-900 sm:block lg:text-xl">
             Anova{" "}
