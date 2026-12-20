@@ -183,10 +183,20 @@ function ProductCard({ product, addToCart }) {
   const price = getPrice(product);
   const oldPrice = getOldPrice(product);
   const discount = getDiscount(product);
+  // Use Django's calculated stock fields when available.
+  const stock = Number(product?.stock_quantity ?? product?.stock ?? 0);
+  const isInStock = product?.is_in_stock ?? (
+    Number.isFinite(stock) && stock > 0
+  );
+  const isLowStock = product?.is_low_stock ?? (
+    isInStock &&
+    stock <= Number(product?.low_stock_threshold ?? 3)
+  );
 
   const slug = product?.slug || product?.id;
 
   const handleAdd = () => {
+    if (!isInStock) return;
     addToCart(product);
   };
 
@@ -242,6 +252,17 @@ function ProductCard({ product, addToCart }) {
               </span>
             )}
           </div>
+
+          {/* STOCK STATUS */}
+          <p className={`mt-3 text-xs font-semibold ${
+            !isInStock ? "text-red-600" : isLowStock ? "text-amber-600" : "text-green-700"
+          }`}>
+            {!isInStock
+              ? "Out of Stock"
+              : isLowStock
+                ? `Only ${stock} left in stock`
+                : "In Stock"}
+          </p>
         </div>
       </Link>
 
@@ -250,9 +271,15 @@ function ProductCard({ product, addToCart }) {
         <button
           type="button"
           onClick={handleAdd}
-          className="w-full rounded-lg bg-gray-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-600"
+          disabled={!isInStock}
+          aria-label={!isInStock ? `${getProductName(product)} is out of stock` : `Add ${getProductName(product)} to cart`}
+          className={`w-full rounded-lg px-4 py-2.5 text-sm font-semibold transition ${
+            isInStock
+              ? "bg-gray-900 text-white hover:bg-blue-600"
+              : "cursor-not-allowed bg-gray-200 text-gray-500"
+          }`}
         >
-          Add to Cart
+          {isInStock ? "Add to Cart" : "Out of Stock"}
         </button>
       </div>
     </div>
@@ -357,6 +384,7 @@ export default function Home() {
 
   const [products, setProducts] = useState([]);
   const [saleProducts, setSaleProducts] = useState([]);
+  const [featuredProducts, setFeaturedProducts] = useState([]);
   const [loading, setLoading] = useState(true);
 
   /* =======================================================
@@ -367,18 +395,26 @@ export default function Home() {
     const fetchProducts = async () => {
       try {
         /*
-         * Fetch normal products and Flash Sale products
-         * separately.
+         * Fetch the general product list, Flash Sale products,
+         * and explicitly featured products separately.
          */
         const [
           productsResponse,
           saleResponse,
+          featuredResponse,
         ] = await Promise.all([
           api.get("products/"),
 
           api.get("products/", {
             params: {
               sale: "true",
+            },
+          }),
+
+          api.get("products/", {
+            params: {
+              featured: "true",
+              page_size: 4,
             },
           }),
         ]);
@@ -390,6 +426,10 @@ export default function Home() {
         setSaleProducts(
           getProducts(saleResponse.data)
         );
+
+        setFeaturedProducts(
+          getProducts(featuredResponse.data)
+        );
       } catch (error) {
         console.error(
           "Failed to load homepage products:",
@@ -398,6 +438,7 @@ export default function Home() {
 
         setProducts([]);
         setSaleProducts([]);
+        setFeaturedProducts([]);
       } finally {
         setLoading(false);
       }
@@ -498,12 +539,6 @@ export default function Home() {
         "phone accessory",
       ])
   );
-
-  /* =======================================================
-     FEATURED PRODUCTS
-  ======================================================= */
-
-  const featuredProducts = products.slice(0, 4);
 
   /* =======================================================
      RENDER
