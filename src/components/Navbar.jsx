@@ -77,12 +77,13 @@ export default function Navbar() {
 
   const navigate = useNavigate();
 
-  const handleLogout = () => {
-    logout();
-    setMobileMenu(false);
-    setAccountOpen(false);
-    setOpenDropdown(null);
-    navigate("/login", { replace: true });
+  const handleLogout = async () => {
+    try {
+      await logout();
+      navigate("/", { replace: true });
+    } catch (error) {
+      console.error("Logout failed:", error);
+    }
   };
 
   const handleSearch = (e) => {
