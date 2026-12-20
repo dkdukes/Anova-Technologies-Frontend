@@ -108,11 +108,23 @@ const features = [
 ========================================================= */
 
 function getProducts(data) {
-  if (Array.isArray(data)) {
-    return data;
+  if (Array.isArray(data)) return data;
+  return data?.results || [];
+}
+
+// Fetch every page returned by Django REST Framework pagination.
+async function getAllProducts(endpoint, params = {}) {
+  const collected = [];
+  let response = await api.get(endpoint, { params });
+
+  while (response?.data) {
+    collected.push(...getProducts(response.data));
+    const next = response.data?.next;
+    if (!next) break;
+    response = await api.get(next);
   }
 
-  return data?.results || [];
+  return collected;
 }
 
 function getImage(product) {
@@ -392,59 +404,49 @@ export default function Home() {
   ======================================================= */
 
   useEffect(() => {
+    let isMounted = true;
+
     const fetchProducts = async () => {
-      try {
-        /*
-         * Fetch the general product list, Flash Sale products,
-         * and explicitly featured products separately.
-         */
-        const [
-          productsResponse,
-          saleResponse,
-          featuredResponse,
-        ] = await Promise.all([
-          api.get("products/"),
+      // Each collection is independent: one failed request won't clear the others.
+      const requests = await Promise.allSettled([
+        getAllProducts("products/"),
+        getAllProducts("products/", { sale: "true" }),
+        getAllProducts("products/", { featured: "true" }),
+      ]);
 
-          api.get("products/", {
-            params: {
-              sale: "true",
-            },
-          }),
+      if (!isMounted) return;
 
-          api.get("products/", {
-            params: {
-              featured: "true",
-              page_size: 4,
-            },
-          }),
-        ]);
+      const [productsResult, saleResult, featuredResult] = requests;
 
-        setProducts(
-          getProducts(productsResponse.data)
-        );
-
-        setSaleProducts(
-          getProducts(saleResponse.data)
-        );
-
-        setFeaturedProducts(
-          getProducts(featuredResponse.data)
-        );
-      } catch (error) {
-        console.error(
-          "Failed to load homepage products:",
-          error
-        );
-
+      if (productsResult.status === "fulfilled") {
+        setProducts(productsResult.value);
+      } else {
+        console.error("Failed to load homepage catalogue products:", productsResult.reason);
         setProducts([]);
-        setSaleProducts([]);
-        setFeaturedProducts([]);
-      } finally {
-        setLoading(false);
       }
+
+      if (saleResult.status === "fulfilled") {
+        setSaleProducts(saleResult.value);
+      } else {
+        console.error("Failed to load homepage sale products:", saleResult.reason);
+        setSaleProducts([]);
+      }
+
+      if (featuredResult.status === "fulfilled") {
+        setFeaturedProducts(featuredResult.value);
+      } else {
+        console.error("Failed to load homepage featured products:", featuredResult.reason);
+        setFeaturedProducts([]);
+      }
+
+      setLoading(false);
     };
 
     fetchProducts();
+
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   /* =======================================================
@@ -464,6 +466,8 @@ export default function Home() {
     const category = normalize(
       product?.category?.name ||
         product?.category_name ||
+        product?.category?.slug ||
+        product?.category_slug ||
         product?.category
     );
 
@@ -491,6 +495,8 @@ export default function Home() {
       const category = normalize(
         product?.category?.name ||
           product?.category_name ||
+          product?.category?.slug ||
+          product?.category_slug ||
           product?.category
       );
 
