@@ -6,37 +6,19 @@ import { useWishlist } from "../context/WishlistContext";
 
 const categoryMenus = {
   Laptops: [
-    { name: "All Laptops", path: "/shop?category=laptops" },
-    { name: "Dell", path: "/shop?category=laptops&brand=dell" },
-    { name: "HP", path: "/shop?category=laptops&brand=hp" },
-    { name: "Lenovo", path: "/shop?category=laptops&brand=lenovo" },
-    { name: "Asus", path: "/shop?category=laptops&brand=asus" },
-    { name: "Acer", path: "/shop?category=laptops&brand=acer" },
-    { name: "Apple", path: "/shop?category=laptops&brand=apple" },
+    { name: "Shop All Laptops", path: "/shop?category=laptops" },
+  ],
+  Desktops: [
+    { name: "Shop All Desktops", path: "/shop?category=desktops" },
   ],
   Phones: [
-    { name: "All Phones", path: "/shop?category=phones" },
-    { name: "Samsung", path: "/shop?category=phones&brand=samsung" },
-    { name: "Apple", path: "/shop?category=phones&brand=apple" },
-    { name: "Xiaomi", path: "/shop?category=phones&brand=xiaomi" },
-    { name: "Tecno", path: "/shop?category=phones&brand=tecno" },
-    { name: "Infinix", path: "/shop?category=phones&brand=infinix" },
-    { name: "Google", path: "/shop?category=phones&brand=google" },
+    { name: "Shop All Phones", path: "/shop?category=phones" },
   ],
   Printers: [
-    { name: "All Printers", path: "/shop?category=printers" },
-    { name: "HP", path: "/shop?category=printers&brand=hp" },
-    { name: "Canon", path: "/shop?category=printers&brand=canon" },
-    { name: "Epson", path: "/shop?category=printers&brand=epson" },
-    { name: "Brother", path: "/shop?category=printers&brand=brother" },
+    { name: "Shop All Printers", path: "/shop?category=printers" },
   ],
   Accessories: [
-    { name: "All Accessories", path: "/shop?category=accessories" },
-    { name: "Computer Accessories", path: "/shop?category=accessories" },
-    { name: "Keyboards", path: "/shop?search=keyboards" },
-    { name: "Mice", path: "/shop?search=mice" },
-    { name: "Storage", path: "/shop?search=storage" },
-    { name: "Chargers & Cables", path: "/shop?search=chargers" },
+    { name: "Shop All Accessories", path: "/shop?category=accessories" },
   ],
 };
 
