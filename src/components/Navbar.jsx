@@ -5,21 +5,11 @@ import { useAuth } from "../context/AuthContext";
 import { useWishlist } from "../context/WishlistContext";
 
 const categoryMenus = {
-  Laptops: [
-    { name: "Shop All Laptops", path: "/shop?category=laptops" },
-  ],
-  Desktops: [
-    { name: "Shop All Desktops", path: "/shop?category=desktops" },
-  ],
-  Phones: [
-    { name: "Shop All Phones", path: "/shop?category=phones" },
-  ],
-  Printers: [
-    { name: "Shop All Printers", path: "/shop?category=printers" },
-  ],
-  Accessories: [
-    { name: "Shop All Accessories", path: "/shop?category=accessories" },
-  ],
+  Laptops: "/shop?category=laptops",
+  Desktops: "/shop?category=desktops",
+  Phones: "/shop?category=phones",
+  Printers: "/shop?category=printers",
+  Accessories: "/shop?category=accessories",
 };
 
 export default function Navbar() {
@@ -147,61 +137,15 @@ export default function Navbar() {
             Shop
           </NavLink>
 
-          {Object.entries(categoryMenus).map(([category, items]) => (
-            <div
+          {Object.entries(categoryMenus).map(([category, path]) => (
+            <NavLink
               key={category}
-              className="relative"
-              onMouseEnter={() => setOpenDropdown(category)}
-              onMouseLeave={() => setOpenDropdown(null)}
+              to={path}
+              onClick={() => { setOpenDropdown(null); setAccountOpen(false); }}
+              className={navLinkClass}
             >
-              <button
-                type="button"
-                onClick={() =>
-                  setOpenDropdown(
-                    openDropdown === category ? null : category
-                  )
-                }
-                className={`${navLinkClass({
-                  isActive: false,
-                })} flex items-center gap-1`}
-                aria-expanded={openDropdown === category}
-              >
-                {category}
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  strokeWidth="2"
-                  stroke="currentColor"
-                  className={`h-4 w-4 transition-transform ${
-                    openDropdown === category ? "rotate-180" : ""
-                  }`}
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    d="m6 9 6 6 6-6"
-                  />
-                </svg>
-              </button>
-
-              {openDropdown === category && (
-                <div className="absolute left-1/2 top-full z-50 w-56 -translate-x-1/2 pt-3">
-                  <div className="overflow-hidden rounded-xl border border-gray-200 bg-white py-2 shadow-xl">
-                    {items.map((item) => (
-                      <Link
-                        key={item.name}
-                        to={item.path}
-                        onClick={() => { setOpenDropdown(null); setAccountOpen(false); }}
-                        className="block px-4 py-2.5 text-sm text-gray-700 transition hover:bg-blue-50 hover:text-blue-600"
-                      >
-                        {item.name}
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
+              {category}
+            </NavLink>
           ))}
         </nav>
 
@@ -424,55 +368,16 @@ export default function Navbar() {
                 Shop
               </NavLink>
 
-              {/* Mobile category menus */}
-              {Object.entries(categoryMenus).map(([category, items]) => (
-                <div key={category} className="border-b border-gray-100">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setOpenDropdown(
-                        openDropdown === category ? null : category
-                      )
-                    }
-                    className="flex w-full items-center justify-between py-3 text-left text-sm font-medium text-gray-700"
-                  >
-                    <span>{category}</span>
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      strokeWidth="2"
-                      stroke="currentColor"
-                      className={`h-4 w-4 transition-transform ${
-                        openDropdown === category ? "rotate-180" : ""
-                      }`}
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        d="m6 9 6 6 6-6"
-                      />
-                    </svg>
-                  </button>
-
-                  {openDropdown === category && (
-                    <div className="mb-2 rounded-lg bg-gray-50">
-                      {items.map((item) => (
-                        <Link
-                          key={item.name}
-                          to={item.path}
-                          onClick={() => {
-                            setOpenDropdown(null);
-                            setMobileMenu(false);
-                          }}
-                          className="block px-4 py-2.5 text-sm text-gray-600 hover:bg-blue-50 hover:text-blue-600"
-                        >
-                          {item.name}
-                        </Link>
-                      ))}
-                    </div>
-                  )}
-                </div>
+              {/* Mobile category links */}
+              {Object.entries(categoryMenus).map(([category, path]) => (
+                <NavLink
+                  key={category}
+                  to={path}
+                  onClick={() => { setMobileMenu(false); setOpenDropdown(null); }}
+                  className="border-b border-gray-100 py-3 text-sm font-medium text-gray-700 transition hover:text-blue-600"
+                >
+                  {category}
+                </NavLink>
               ))}
 
               {isAuthenticated && user ? (
