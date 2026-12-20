@@ -51,7 +51,6 @@ export default function Shop() {
     const loadOptions = async () => {
       const requests = [
         ["categories/", setCategories],
-        ["brands/", setBrands],
         ["usage/", setUsages],
         ["courses/", setCourses],
       ];
@@ -74,6 +73,42 @@ export default function Shop() {
       active = false;
     };
   }, []);
+
+  // Load only brands associated with the selected category.
+  // With no category selected, the API returns all available brands.
+  useEffect(() => {
+    let active = true;
+
+    const loadBrands = async () => {
+      try {
+        const response = await api.get("brands/", {
+          params: category ? { category } : {},
+        });
+
+        if (!active) return;
+
+        const results = getResults(response.data);
+        setBrands(results);
+
+        // Clear a selected brand if it is not available in this category.
+        if (brand && !results.some((item) => item.slug === brand)) {
+          setBrand("");
+          const next = new URLSearchParams(searchParams);
+          next.delete("brand");
+          setSearchParams(next, { replace: true });
+        }
+      } catch (optionError) {
+        console.warn("Unable to load brands/", optionError);
+        if (active) setBrands([]);
+      }
+    };
+
+    loadBrands();
+
+    return () => {
+      active = false;
+    };
+  }, [category]);
 
   // Keep controls in sync with links such as /shop?category=phones
   useEffect(() => {
@@ -276,9 +311,11 @@ export default function Shop() {
               <select
                 id="shop-category"
                 value={category}
-                onChange={(event) =>
-                  updateUrlFilters({ category: event.target.value })
-                }
+                onChange={(event) => {
+                  const nextCategory = event.target.value;
+                  setBrand("");
+                  updateUrlFilters({ category: nextCategory, brand: "" });
+                }}
                 className={inputClass}
               >
                 <option value="">All categories</option>
