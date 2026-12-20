@@ -41,6 +41,13 @@ function ProductDetails() {
     return () => { active = false; };
   }, [slug]);
 
+  // Update the browser tab with the actual product name once it loads.
+  useEffect(() => {
+    if (product?.name) {
+      document.title = `${product.name} | Anova Technologies`;
+    }
+  }, [product?.name]);
+
   useEffect(() => {
     let active = true;
     setRelatedLoading(true);

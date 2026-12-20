@@ -42,6 +42,7 @@ import ProtectedRoute from "./components/ProtectedRoute";
 
 import { AuthProvider } from "./context/AuthContext";
 import { CartProvider } from "./context/CartContext";
+import PageTitle from "./components/PageTitle";
 
 
 function App() {
@@ -49,6 +50,7 @@ function App() {
         <AuthProvider>
             <CartProvider>
                 <BrowserRouter>
+                 <PageTitle />
                     <Routes>
 
                         {/* =================================
@@ -59,6 +61,8 @@ function App() {
                             path="/login"
                             element={<Login />}
                         />
+
+                        
 
                         <Route
                             path="/signup"
