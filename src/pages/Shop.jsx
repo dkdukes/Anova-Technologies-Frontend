@@ -51,8 +51,6 @@ export default function Shop() {
     const loadOptions = async () => {
       const requests = [
         ["categories/", setCategories],
-        ["usage/", setUsages],
-        ["courses/", setCourses],
       ];
 
       await Promise.all(
@@ -109,6 +107,80 @@ export default function Shop() {
       active = false;
     };
   }, [category]);
+
+  // Load usage options that have active products in the selected category.
+  useEffect(() => {
+    let active = true;
+
+    const loadUsages = async () => {
+      try {
+        const response = await api.get("usage/", {
+          params: category ? { category } : {},
+        });
+
+        if (!active) return;
+
+        const results = getResults(response.data);
+        setUsages(results);
+
+        // Clear a usage selection that is not available in this category.
+        if (usage && !results.some((item) => item.slug === usage)) {
+          setUsage("");
+          setCourse("");
+          const next = new URLSearchParams(searchParams);
+          next.delete("usage");
+          next.delete("course");
+          setSearchParams(next, { replace: true });
+        }
+      } catch (optionError) {
+        console.warn("Unable to load usage/", optionError);
+        if (active) setUsages([]);
+      }
+    };
+
+    loadUsages();
+
+    return () => {
+      active = false;
+    };
+  }, [category]);
+
+  // Load courses for the selected category and, when chosen, usage type.
+  useEffect(() => {
+    let active = true;
+
+    const loadCourses = async () => {
+      try {
+        const params = {};
+        if (category) params.category = category;
+        if (usage) params.usage = usage;
+
+        const response = await api.get("courses/", { params });
+
+        if (!active) return;
+
+        const results = getResults(response.data);
+        setCourses(results);
+
+        // Clear a course selection that is no longer available.
+        if (course && !results.some((item) => item.slug === course)) {
+          setCourse("");
+          const next = new URLSearchParams(searchParams);
+          next.delete("course");
+          setSearchParams(next, { replace: true });
+        }
+      } catch (optionError) {
+        console.warn("Unable to load courses/", optionError);
+        if (active) setCourses([]);
+      }
+    };
+
+    loadCourses();
+
+    return () => {
+      active = false;
+    };
+  }, [category, usage]);
 
   // Keep controls in sync with links such as /shop?category=phones
   useEffect(() => {
@@ -251,14 +323,8 @@ export default function Shop() {
     setSearchParams(next);
   };
 
-  const visibleCourses = useMemo(() => {
-    if (!usage) return courses;
-    return courses.filter((item) => {
-      const usageSlug =
-        item.usage?.slug || item.usage_slug || item.usage;
-      return !usageSlug || usageSlug === usage;
-    });
-  }, [courses, usage]);
+  // The API already filters courses by category and selected usage.
+  const visibleCourses = courses;
 
   const categoryTitle = category
     ? categories.find((item) => item.slug === category)?.name ||
@@ -314,7 +380,14 @@ export default function Shop() {
                 onChange={(event) => {
                   const nextCategory = event.target.value;
                   setBrand("");
-                  updateUrlFilters({ category: nextCategory, brand: "" });
+                  setUsage("");
+                  setCourse("");
+                  updateUrlFilters({
+                    category: nextCategory,
+                    brand: "",
+                    usage: "",
+                    course: "",
+                  });
                 }}
                 className={inputClass}
               >
