@@ -42,11 +42,212 @@ function ProductDetails() {
   }, [slug]);
 
   // Update the browser tab with the actual product name once it loads.
-  useEffect(() => {
-    if (product?.name) {
-      document.title = `${product.name} | Anova Technologies`;
+  
+// Dynamic SEO metadata and structured data
+useEffect(() => {
+  if (!product) return;
+
+  const siteUrl = "https://anova-technologies.com";
+  const canonicalUrl = `${siteUrl}/products/${product.slug}`;
+
+  // Get the actual selling price, including active discounts.
+  const originalPrice = Number(product.price || 0);
+  const discountedPrice = Number(product.sale_price || 0);
+
+  const now = new Date();
+  const saleStarts = product.sale_start_date
+    ? new Date(product.sale_start_date)
+    : null;
+  const saleEnds = product.sale_end_date
+    ? new Date(product.sale_end_date)
+    : null;
+
+  const hasSale =
+    discountedPrice > 0 &&
+    discountedPrice < originalPrice &&
+    (!saleStarts || now >= saleStarts) &&
+    (!saleEnds || now <= saleEnds);
+
+  const currentPrice = hasSale ? discountedPrice : originalPrice;
+
+  // Product description without HTML tags.
+  const plainDescription = String(product.description || "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const metaDescription = (
+    plainDescription ||
+    `Buy ${product.name} from Anova Technologies. Enjoy competitive prices and delivery across Kenya.`
+  ).slice(0, 160);
+
+  // Resolve the primary product image.
+  const images = Array.isArray(product.images) ? product.images : [];
+  const primaryImage =
+    product.image ||
+    product.image_url ||
+    images.find((image) => image.is_primary)?.image_url ||
+    images[0]?.image_url ||
+    images[0]?.image ||
+    null;
+
+  const imageUrl = primaryImage
+    ? new URL(primaryImage, siteUrl).href
+    : undefined;
+
+  const stock = Number(
+    product.stock_quantity ?? product.stock ?? 0
+  );
+
+  const brandName = product.brand?.name;
+
+  // Update document title.
+  document.title = `${product.name} | Anova Technologies Kenya`;
+
+  // Create or update meta tags.
+  const setMeta = (name, content, attribute = "name") => {
+    let element = document.head.querySelector(
+      `meta[${attribute}="${name}"]`
+    );
+
+    if (!element) {
+      element = document.createElement("meta");
+      element.setAttribute(attribute, name);
+      document.head.appendChild(element);
     }
-  }, [product?.name]);
+
+    element.setAttribute("content", content);
+  };
+
+  setMeta("description", metaDescription);
+  setMeta("robots", "index, follow");
+
+  // Open Graph metadata.
+  setMeta("og:type", "product", "property");
+  setMeta("og:title", `${product.name} | Anova Technologies`, "property");
+  setMeta("og:description", metaDescription, "property");
+  setMeta("og:url", canonicalUrl, "property");
+
+  if (imageUrl) {
+    setMeta("og:image", imageUrl, "property");
+  }
+
+  // Canonical URL.
+  let canonical = document.querySelector('link[rel="canonical"]');
+
+  if (!canonical) {
+    canonical = document.createElement("link");
+    canonical.rel = "canonical";
+    document.head.appendChild(canonical);
+  }
+
+  canonical.href = canonicalUrl;
+
+  // Product structured data.
+  const productSchema = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: product.name,
+    description: metaDescription,
+    url: canonicalUrl,
+    ...(imageUrl ? { image: [imageUrl] } : {}),
+    ...(brandName
+      ? {
+          brand: {
+            "@type": "Brand",
+            name: brandName,
+          },
+        }
+      : {}),
+    ...(product.model ? { model: product.model } : {}),
+    ...(product.condition
+      ? {
+          itemCondition:
+            product.condition === "refurbished"
+              ? "https://schema.org/RefurbishedCondition"
+              : "https://schema.org/NewCondition",
+        }
+      : {}),
+    offers: {
+      "@type": "Offer",
+      url: canonicalUrl,
+      priceCurrency: "KES",
+      price: currentPrice.toFixed(2),
+      availability:
+        stock > 0
+          ? "https://schema.org/InStock"
+          : "https://schema.org/OutOfStock",
+      itemCondition:
+        product.condition === "refurbished"
+          ? "https://schema.org/RefurbishedCondition"
+          : "https://schema.org/NewCondition",
+      seller: {
+        "@type": "Organization",
+        name: "Anova Technologies",
+        url: siteUrl,
+      },
+    },
+    ...(Number(product.review_count) > 0
+      ? {
+          aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: Number(product.average_rating),
+            reviewCount: Number(product.review_count),
+            bestRating: 5,
+            worstRating: 1,
+          },
+        }
+      : {}),
+  };
+
+  // Breadcrumb structured data.
+  const breadcrumbSchema = {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      {
+        "@type": "ListItem",
+        position: 1,
+        name: "Home",
+        item: siteUrl,
+      },
+      {
+        "@type": "ListItem",
+        position: 2,
+        name: "Shop",
+        item: `${siteUrl}/shop`,
+      },
+      {
+        "@type": "ListItem",
+        position: 3,
+        name: product.name,
+        item: canonicalUrl,
+      },
+    ],
+  };
+
+  const addStructuredData = (id, schema) => {
+    let script = document.getElementById(id);
+
+    if (!script) {
+      script = document.createElement("script");
+      script.id = id;
+      script.type = "application/ld+json";
+      document.head.appendChild(script);
+    }
+
+    script.textContent = JSON.stringify(schema).replace(/</g, "\\u003c");
+  };
+
+  addStructuredData("product-json-ld", productSchema);
+  addStructuredData("breadcrumb-json-ld", breadcrumbSchema);
+
+  return () => {
+    document.getElementById("product-json-ld")?.remove();
+    document.getElementById("breadcrumb-json-ld")?.remove();
+  };
+}, [product]);
+
 
   useEffect(() => {
     let active = true;
